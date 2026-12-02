@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { ArrowRight, CalendarDays, Check, Clock3, Copy, Pencil, Send, Trash2, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, Clock3, Copy, Pencil, Send, Trash2, UserRound } from "lucide-react";
+import BlogArticleCard from "@/components/ml/BlogArticleCard";
 import BlogCover, { blogCoverVisual } from "@/components/ml/BlogCover";
+import { PageFrame, PageHeader } from "@/components/ml/PageFrame";
 import { Reveal } from "@/components/ml/PageReveal";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,19 +12,6 @@ import { api } from "@/api/mlArenaApi";
 import { API_URL } from "@/api/client";
 import { useAuth } from "@/lib/AuthContext";
 import { formatBlogDate } from "@/lib/blog-data";
-
-function RelatedCard({ post }) {
-  return (
-    <Link to={`/blog/${post.slug}`} className="group grid overflow-hidden rounded-md border border-border bg-card shadow-sm transition-[transform,border-color,box-shadow] hover:-translate-y-1 hover:border-primary/30 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-      <BlogCover visual={post.visual} compact className="aspect-[16/8]" />
-      <div className="p-5">
-        <h3 className="line-clamp-3 font-heading text-lg font-extrabold leading-tight group-hover:text-primary">{post.title}</h3>
-        {post.categoryName && <span className="mt-3 block text-xs font-semibold text-primary">{post.categoryName}</span>}
-        <span className="mt-5 flex items-center gap-1.5 text-xs font-semibold text-primary">Читать <ArrowRight size={13} className="transition-transform group-hover:translate-x-1" /></span>
-      </div>
-    </Link>
-  );
-}
 
 function enhanceArticleHtml(source) {
   if (!source || typeof DOMParser === "undefined") return source;
@@ -94,7 +83,7 @@ export default function BlogPost() {
     tags: (serverPost.tags || []).map((tag) => typeof tag === "string" ? tag : tag.name || tag.slug).filter(Boolean),
     publishedAt: serverPost.published_at || serverPost.publishedAt,
     readingTime: serverPost.reading_time_minutes ?? serverPost.reading_time ?? serverPost.readingTime ?? null,
-    author: serverPost.author?.display_name || serverPost.author?.name || serverPost.author || null,
+    author: serverPost.author?.display_name || serverPost.author?.name || (typeof serverPost.author === "string" ? serverPost.author : null),
     visual: blogCoverVisual(serverPost),
     sections: [],
   } : null;
@@ -129,8 +118,6 @@ export default function BlogPost() {
       .map((item) => ({
         ...item,
         categorySlug: item.category?.slug || item.primary_category?.slug || item.category_slug || null,
-        categoryName: item.category?.name || item.primary_category?.name || item.category_name || null,
-        visual: blogCoverVisual(item),
       }))
       .sort((a, b) => Number(b.categorySlug === post.categorySlug) - Number(a.categorySlug === post.categorySlug))
       .slice(0, 3);
@@ -218,33 +205,27 @@ export default function BlogPost() {
   };
 
   return (
-    <div className="min-h-full bg-background text-foreground">
-      <main>
-        <section className="border-b border-border bg-secondary/20">
-          <Reveal className="mx-auto max-w-6xl px-4 py-10 sm:px-6 md:py-14">
-            <nav className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground" aria-label="Хлебные крошки">
-              <Link to="/blog" className="hover:text-primary">Блог</Link><span>/</span>
-              {post.categorySlug && post.categoryName && <><Link to={`/blog?category=${post.categorySlug}`} className="hover:text-primary">{post.categoryName}</Link><span>/</span></>}
-              <span className="max-w-md truncate text-foreground">{post.title}</span>
-            </nav>
-            <div className="mt-8 max-w-4xl">
-              <h1 className="break-words font-heading text-3xl font-extrabold leading-[1.08] [overflow-wrap:anywhere] sm:text-5xl lg:text-6xl">{post.title}</h1>
-              {post.categoryName && <span className="mt-5 inline-flex rounded-sm bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary">{post.categoryName}</span>}
-              <p className="mt-5 max-w-3xl text-base leading-7 text-muted-foreground sm:mt-6 sm:text-lg sm:leading-8">{post.excerpt}</p>
-              <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-muted-foreground">
-                <span className="flex items-center gap-2"><CalendarDays size={16} /> {formatBlogDate(post.publishedAt)}</span>
-                {post.readingTime != null && <span className="flex items-center gap-2"><Clock3 size={16} /> {post.readingTime} мин</span>}
-                {post.author && <span className="flex items-center gap-2"><UserRound size={16} /> {post.author}</span>}
-              </div>
+    <PageFrame>
+      <div className="mx-auto max-w-[900px]">
+        <Reveal>
+          <nav className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground" aria-label="Хлебные крошки">
+            <Link to="/blog" className="inline-flex items-center gap-2 font-semibold hover:text-primary"><ArrowLeft size={16} /> Все материалы</Link>
+            {post.categorySlug && post.categoryName && <Link to={`/blog?category=${encodeURIComponent(post.categorySlug)}`} className="rounded-sm bg-primary/10 px-2 py-1 text-xs font-semibold text-primary [overflow-wrap:anywhere] hover:underline">{post.categoryName}</Link>}
+          </nav>
+          <PageHeader title={post.title} description={post.excerpt} className="[overflow-wrap:anywhere]">
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground sm:text-sm">
+              {post.publishedAt && <time dateTime={post.publishedAt} className="flex items-center gap-2"><CalendarDays size={16} /> {formatBlogDate(post.publishedAt)}</time>}
+              {post.readingTime != null && <span className="flex items-center gap-2"><Clock3 size={16} /> {post.readingTime} мин</span>}
+              {post.author && <span className="flex min-w-0 items-center gap-2"><UserRound size={16} className="shrink-0" /> {post.author}</span>}
             </div>
-          </Reveal>
-        </section>
-
-        <Reveal className="mx-auto max-w-[1040px] px-4 pt-8 sm:px-6 md:pt-12">
-          <BlogCover visual={post.visual} className="aspect-[4/3] max-h-[540px] w-full sm:aspect-video" />
+          </PageHeader>
         </Reveal>
 
-        <div className="mx-auto max-w-[900px] px-4 py-12 sm:px-6 lg:py-16">
+        {post.visual.imageUrl && <Reveal className="mt-6">
+          <BlogCover visual={post.visual} className="aspect-video max-h-[480px] w-full rounded-md border border-border" />
+        </Reveal>}
+
+        <div className="py-8 sm:py-10">
           <article className="min-w-0">
             {articleHtml ? <div className="blog-article" onClick={toggleSpoiler} onKeyDown={toggleSpoiler} dangerouslySetInnerHTML={{ __html: articleHtml }} /> : <div className="space-y-12">
               {post.sections.map((section, sectionIndex) => (
@@ -291,16 +272,14 @@ export default function BlogPost() {
 
         </div>
 
-        {relatedPosts.length > 0 && <section className="border-t border-border bg-secondary/20">
-          <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-16">
-            <Reveal className="flex items-end justify-between gap-5">
-              <div><h2 className="font-heading text-3xl font-extrabold">Читайте дальше</h2><p className="mt-2 text-sm text-muted-foreground">Еще несколько материалов по теме и практике ML.</p></div>
-              <Button asChild variant="ghost" className="hidden sm:inline-flex"><Link to="/blog">Все материалы <ArrowRight size={15} /></Link></Button>
-            </Reveal>
-            <div className="mt-8 grid gap-5 md:grid-cols-3">{relatedPosts.map((item) => <RelatedCard key={item.slug} post={item} />)}</div>
-          </div>
-        </section>}
-      </main>
-    </div>
+      </div>
+      {relatedPosts.length > 0 && <section className="border-t border-border pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-heading text-xl font-extrabold sm:text-2xl">Читайте дальше</h2>
+          <Button asChild variant="ghost" size="sm"><Link to="/blog">Все материалы <ArrowRight size={15} /></Link></Button>
+        </div>
+        <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,288px),1fr))] gap-4">{relatedPosts.map((item) => <BlogArticleCard key={item.slug} post={item} />)}</div>
+      </section>}
+    </PageFrame>
   );
 }

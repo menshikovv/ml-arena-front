@@ -1,107 +1,84 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
-import { ArrowRight, Clock3, RotateCcw, Search, Send, X } from "lucide-react";
-import BlogCover, { blogCoverVisual } from "@/components/ml/BlogCover";
-import { Reveal, Stagger, StaggerItem } from "@/components/ml/PageReveal";
+import { useEffect, useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { ArrowDown, FileText, RotateCcw, Search, Send, X } from "lucide-react";
+import { api } from "@/api/mlArenaApi";
+import BlogArticleCard from "@/components/ml/BlogArticleCard";
+import { PageFrame } from "@/components/ml/PageFrame";
+import { Reveal } from "@/components/ml/PageReveal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api } from "@/api/mlArenaApi";
-import { formatBlogDate } from "@/lib/blog-data";
 import { useAuth } from "@/lib/AuthContext";
 import "./Blog.css";
 
 const PAGE_SIZE = 6;
 
-function adaptPost(post) {
-  const category = post.category || post.primary_category || null;
-  return {
-    ...post,
-    categorySlug: category?.slug || post.category_slug || null,
-    categoryName: category?.name || post.category_name || null,
-    tags: (post.tags || []).map((tag) => typeof tag === "string" ? tag : tag.name || tag.slug).filter(Boolean),
-    publishedAt: post.published_at || post.publishedAt,
-    readingTime: post.reading_time_minutes ?? post.reading_time ?? post.readingTime ?? null,
-    featured: post.is_featured ?? post.featured ?? false,
-    visual: blogCoverVisual(post),
-  };
-}
-
-function normalize(value) {
-  return value.toLowerCase().replaceAll("ё", "е").replace(/\s+/g, " ").trim();
-}
-
 function materialWord(count) {
+  const last = count % 10;
   const lastTwo = count % 100;
   if (lastTwo >= 11 && lastTwo <= 14) return "материалов";
-  const last = count % 10;
   if (last === 1) return "материал";
-  if (last >= 2 && last <= 4) return "материала";
-  return "материалов";
+  return last >= 2 && last <= 4 ? "материала" : "материалов";
 }
 
-function ArticleCard({ post }) {
-  return (
-    <Link to={`/blog/${post.slug}`} className="blog-card group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-      <BlogCover visual={post.visual} compact className="blog-card__cover" />
-      <div className="blog-card__body">
-        <h3 className="blog-card__title">{post.title}</h3>
-        <div className="blog-card__meta">
-          {post.categoryName && <span className="blog-card__category">{post.categoryName}</span>}
-          {post.readingTime != null && <span className="blog-card__reading"><Clock3 size={14} /> {post.readingTime} мин</span>}
-        </div>
-        <p className="blog-card__excerpt">{post.excerpt}</p>
-        <div className="blog-card__footer">
-          <span>{formatBlogDate(post.publishedAt)}</span>
-          <span className="blog-card__read">Читать <ArrowRight size={16} aria-hidden="true" /></span>
-        </div>
-      </div>
-    </Link>
-  );
+function postRows(response) {
+  const rows = response?.data ?? response?.items;
+  return Array.isArray(rows) ? rows : [];
 }
 
 function BlogLoading() {
-  return (
-    <div role="status" aria-live="polite" aria-label="Загружаем статьи">
-      <div className="blog-card-grid">
-        {[0, 1, 2].map((item) => <div key={item} className="blog-card blog-card--loading"><div className="blog-card__cover bg-secondary/55" /><div className="space-y-4 p-5"><div className="h-6 w-4/5 rounded-sm bg-secondary" /><div className="h-4 w-24 rounded-sm bg-secondary/80" /><div className="h-4 w-full rounded-sm bg-secondary/80" /></div></div>)}
+  return <div className="blog-card-grid" aria-hidden="true">
+    {[0, 1, 2].map((item) => <div key={item} className="overflow-hidden rounded-md border border-border bg-card">
+      <div className="aspect-video bg-secondary/60" />
+      <div className="space-y-4 p-5 motion-safe:animate-pulse">
+        <div className="h-4 w-24 rounded-sm bg-secondary" />
+        <div className="h-5 w-4/5 rounded-sm bg-secondary" />
+        <div className="h-4 w-full rounded-sm bg-secondary" />
       </div>
+    </div>)}
+  </div>;
+}
+
+function BlogSearch({ value, onSearch }) {
+  const [draft, setDraft] = useState(value);
+  return <form role="search" aria-label="Блог" className="blog-search" onSubmit={(event) => {
+    event.preventDefault();
+    const term = draft.trim();
+    if (!term || term.length >= 2) onSearch(term);
+  }}>
+    <Input type="text" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={100} placeholder="Поиск по блогу" aria-label="Поиск по блогу" className="h-11 bg-card pr-20 text-sm" />
+    <div className="absolute inset-y-0 right-1 flex items-center gap-1">
+      {draft && <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label="Очистить поиск" title="Очистить поиск" onClick={() => { setDraft(""); onSearch(""); }}><X size={16} /></Button>}
+      <Button type="submit" variant="ghost" size="icon" className="h-8 w-8 text-primary" disabled={draft.trim().length === 1} aria-label="Найти материалы" title="Найти материалы"><Search size={17} /></Button>
     </div>
-  );
+  </form>;
 }
 
 export default function Blog() {
   const { appPublicSettings } = useAuth();
   const telegramUrl = appPublicSettings?.telegram_url;
   const [searchParams, setSearchParams] = useSearchParams();
-  const categoryParam = searchParams.get("category") || "all";
-  const activeCategory = categoryParam;
-  const queryParam = searchParams.get("query") || "";
-  const [search, setSearch] = useState(queryParam);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-  const postsQuery = useQuery({
-    queryKey: ["blog-posts", activeCategory, queryParam],
-    queryFn: () => api.blog.posts({ category: activeCategory === "all" ? undefined : activeCategory, q: queryParam.trim().length >= 2 ? queryParam.trim() : undefined, limit: 50, offset: 0 }),
+  const activeCategory = searchParams.get("category") || "all";
+  const queryParam = (searchParams.get("query") || "").trim().slice(0, 100);
+  const query = queryParam.length >= 2 ? queryParam : "";
+  const filtered = Boolean(query || activeCategory !== "all");
+  const postsQuery = useInfiniteQuery({
+    queryKey: ["blog-catalog", activeCategory, query],
+    queryFn: ({ pageParam }) => api.blog.posts({ category: activeCategory === "all" ? undefined : activeCategory, q: query || undefined, limit: PAGE_SIZE, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, _pages, offset) => last?.meta?.has_more && postRows(last).length ? offset + postRows(last).length : undefined,
     staleTime: 300000,
   });
   const categoriesQuery = useQuery({ queryKey: ["blog-categories"], queryFn: api.blog.categories, staleTime: 300000 });
-  const responsePosts = postsQuery.data?.data || postsQuery.data?.items || [];
-  const serverPosts = responsePosts.map(adaptPost);
-  const posts = serverPosts;
-  const serverCategories = Array.isArray(categoriesQuery.data) ? categoriesQuery.data.map((item) => ({ slug: item.slug, name: item.name })) : [];
-  const categories = [{ slug: "all", name: "Все" }, ...serverCategories];
-
-  useEffect(() => {
-    setSearch(queryParam);
-  }, [queryParam]);
+  const categories = [{ slug: "all", name: "Все" }, ...(Array.isArray(categoriesQuery.data) ? categoriesQuery.data : [])];
+  const posts = [...new Map(postsQuery.data?.pages.flatMap(postRows).map((post) => [post.slug, post])).values()];
+  const total = postsQuery.data?.pages[0]?.meta?.total ?? posts.length;
 
   useEffect(() => {
     const canonical = document.createElement("link");
     canonical.rel = "canonical";
     canonical.href = `${window.location.origin}/blog`;
-    canonical.dataset.blogCanonical = "true";
     document.head.appendChild(canonical);
-
     let robots = document.querySelector('meta[name="robots"]');
     const createdRobots = !robots;
     const previousRobots = robots?.getAttribute("content");
@@ -110,134 +87,78 @@ export default function Blog() {
       robots.name = "robots";
       document.head.appendChild(robots);
     }
-    robots.setAttribute("content", queryParam ? "noindex,follow" : "index,follow");
-
+    robots.setAttribute("content", query ? "noindex,follow" : "index,follow");
     return () => {
       canonical.remove();
       if (createdRobots) robots.remove();
       else if (previousRobots) robots.setAttribute("content", previousRobots);
+      else robots.removeAttribute("content");
     };
-  }, [queryParam]);
+  }, [query]);
 
-  useEffect(() => {
-    setVisibleCount(PAGE_SIZE);
-  }, [activeCategory, queryParam]);
-
-  const normalizedQuery = normalize(queryParam);
-  const filteredPosts = useMemo(() => posts
-    .filter((post) => {
-      if (activeCategory !== "all" && post.categorySlug !== activeCategory) return false;
-      if (normalizedQuery.length < 2) return true;
-      const haystack = normalize([post.title, post.excerpt, ...post.tags].join(" "));
-      return haystack.includes(normalizedQuery);
-    })
-    .sort((first, second) => String(second.publishedAt).localeCompare(String(first.publishedAt))), [activeCategory, normalizedQuery, posts]);
-
-  const visiblePosts = filteredPosts.slice(0, visibleCount);
-
-  const selectCategory = (slug) => {
+  const changeFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
-    if (slug === "all") next.delete("category");
-    else next.set("category", slug);
-    setSearchParams(next);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    if (next.toString() !== searchParams.toString()) setSearchParams(next);
   };
+  const resetFilters = () => setSearchParams({});
+  const loadError = postsQuery.isError && !posts.length;
 
-  const updateSearch = (value) => {
-    setSearch(value);
-    const next = new URLSearchParams(searchParams);
-    const trimmed = value.trim();
-    if (trimmed.length >= 2) next.set("query", trimmed);
-    else next.delete("query");
-    setSearchParams(next, { replace: true });
-  };
+  return <PageFrame>
+    <Reveal>
+      <header className="blog-hero">
+        <div className="blog-hero__art" aria-hidden="true" />
+        <div className="blog-hero__copy">
+          <h1 className="font-heading font-extrabold">Блог ML-Арены</h1>
+          <p>Новости платформы, разборы соревнований и практические материалы по машинному обучению.</p>
+        </div>
+      </header>
+    </Reveal>
 
-  const resetFilters = () => {
-    setSearch("");
-    setSearchParams({});
-  };
+    <section aria-labelledby="blog-results-title">
+      <div className="blog-toolbar">
+        <div className="blog-categories" role="group" aria-label="Категории материалов">
+          {categories.map(({ slug, name }) => <button key={slug} type="button" onClick={() => changeFilter("category", slug === "all" ? "" : slug)} aria-pressed={activeCategory === slug}>{name}</button>)}
+        </div>
+        <BlogSearch key={queryParam} value={query} onSearch={(value) => changeFilter("query", value)} />
+      </div>
+      {categoriesQuery.isError && <p className="mt-3 text-xs text-muted-foreground">Категории недоступны. <button type="button" onClick={() => categoriesQuery.refetch()} className="font-semibold text-primary hover:underline">Повторить</button></p>}
 
-  const submitSearch = (event) => {
-    event.preventDefault();
-    updateSearch(search);
-    window.setTimeout(() => {
-      const results = document.getElementById("blog-results");
-      if (!results) return;
-      const scroller = results.closest(".arena-app-main");
-      if (scroller) {
-        const top = results.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 24;
-        scroller.scrollTo({ top, behavior: "smooth" });
-        return;
-      }
-      results.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 50);
-  };
+      <div className="mb-4 mt-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="blog-results-title" className="font-heading text-xl font-extrabold [overflow-wrap:anywhere] sm:text-2xl">{query ? "Результаты поиска" : "Последние материалы"}</h2>
+          <p role="status" className="mt-1 min-h-5 text-xs text-muted-foreground">{postsQuery.isPending ? "Загрузка…" : loadError ? "Материалы недоступны" : `${total} ${materialWord(total)}`}</p>
+        </div>
+        {filtered && <Button variant="ghost" size="sm" onClick={resetFilters}><RotateCcw size={14} /> Сбросить фильтры</Button>}
+      </div>
 
-  return (
-    <div className="blog-page">
-      <section className="blog-hero">
-        <Reveal className="blog-hero__inner">
-          <div className="blog-hero__copy">
-            <h1>Новости<br />ML-Арены</h1>
-            <p>Разборы ML-задач, подготовка к соревнованиям, новости платформы и практические материалы без лишней теории.</p>
+      <div aria-busy={postsQuery.isFetching}>
+        {postsQuery.isPending ? <BlogLoading /> : loadError ? (
+          <div className="blog-empty" role="alert">
+            <h3 className="font-heading text-base font-bold">Не удалось загрузить материалы</h3>
+            <Button type="button" variant="outline" className="mt-4" onClick={() => postsQuery.refetch()}><RotateCcw size={15} /> Повторить</Button>
           </div>
-          <form onSubmit={submitSearch} className="blog-hero__search">
-            <Search className="blog-hero__search-icon" size={20} aria-hidden="true" />
-            <Input value={search} onChange={(event) => updateSearch(event.target.value)} placeholder="Найти материал..." className="blog-hero__search-input" aria-label="Поиск по блогу" />
-            {search && <button type="button" onClick={() => updateSearch("")} className="blog-hero__clear" aria-label="Очистить поиск" title="Очистить поиск"><X size={16} /></button>}
-            <Button type="submit" size="icon" className="blog-hero__search-button" aria-label="Показать результаты поиска" title="Показать результаты поиска"><Search size={19} /></Button>
-          </form>
-        </Reveal>
-      </section>
-
-      <main className="blog-main">
-        <section id="blog-results" className="blog-results scroll-mt-24">
-          <Reveal className="blog-results__heading">
-            <div>
-              <h2>{normalizedQuery ? "Результаты поиска" : activeCategory === "all" ? "Последние материалы" : categories.find((item) => item.slug === activeCategory)?.name || "Материалы"}</h2>
-              <p role="status" aria-live="polite">{postsQuery.isPending ? "Загружаем материалы…" : postsQuery.isError ? "Материалы недоступны" : `${filteredPosts.length} ${materialWord(filteredPosts.length)}`}</p>
-            </div>
-            <div className="blog-categories scrollbar-thin" role="group" aria-label="Категории материалов">
-              {categories.map((category) => (
-                <button key={category.slug} type="button" onClick={() => selectCategory(category.slug)} className={`blog-categories__button ${activeCategory === category.slug ? "blog-categories__button--active" : ""}`} aria-pressed={activeCategory === category.slug}>{category.name}</button>
-              ))}
-            </div>
-          </Reveal>
-
-          <div role="region" aria-label="Список материалов" aria-busy={postsQuery.isFetching}>
-          {postsQuery.isPending ? <BlogLoading /> : postsQuery.isError ? (
-            <div className="mt-5 border border-destructive/25 bg-destructive/5 px-5 py-14 text-center">
-              <h3 className="font-heading text-2xl font-extrabold">Не удалось загрузить статьи</h3>
-              <p className="mt-3 text-sm text-muted-foreground">{postsQuery.error?.message || "Повторите попытку немного позже."}</p>
-              <Button type="button" variant="outline" className="mt-6" onClick={() => postsQuery.refetch()}><RotateCcw size={15} /> Повторить</Button>
-            </div>
-          ) : visiblePosts.length ? (
-            <>
-              <Stagger key={`${activeCategory}-${queryParam}`} className="blog-card-grid" viewportReveal>
-                {visiblePosts.map((post) => <StaggerItem key={post.slug} className="blog-card-grid__item"><ArticleCard post={post} /></StaggerItem>)}
-              </Stagger>
-              {visibleCount < filteredPosts.length && <div className="blog-results__more"><Button type="button" variant="outline" size="lg" onClick={() => setVisibleCount((count) => count + 3)}>Показать ещё <ArrowRight size={16} /></Button></div>}
-            </>
-          ) : (
-            <Reveal className="blog-results__empty">
-              <Search className="mx-auto text-muted-foreground" size={30} />
-              <h3 className="mt-5 font-heading text-2xl font-extrabold">{normalizedQuery ? "Ничего не нашли" : "В этой категории пока нет материалов"}</h3>
-              <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground">Попробуйте изменить запрос или вернуться ко всем публикациям.</p>
-              <Button type="button" variant="outline" className="mt-6" onClick={resetFilters}><RotateCcw size={15} /> Сбросить фильтры</Button>
-            </Reveal>
-          )}
+        ) : posts.length ? (
+          <>
+            <div className="blog-card-grid">{posts.map((post) => <BlogArticleCard key={post.slug} post={post} />)}</div>
+            {postsQuery.isFetchNextPageError && <p role="alert" className="mt-4 text-center text-sm text-destructive">Не удалось загрузить следующие материалы.</p>}
+            {postsQuery.hasNextPage && <div className="mt-6 text-center">
+              <Button variant="outline" disabled={postsQuery.isFetching} onClick={() => postsQuery.fetchNextPage()}>{postsQuery.isFetchingNextPage ? "Загрузка…" : "Показать ещё"} <ArrowDown size={16} /></Button>
+            </div>}
+          </>
+        ) : (
+          <div className="blog-empty">
+            <FileText size={23} className="mx-auto mb-3 text-muted-foreground" aria-hidden="true" />
+            <h3 className="font-heading text-base font-bold">{query ? "Ничего не найдено" : filtered ? "В этой категории пока нет материалов" : "Материалов пока нет"}</h3>
           </div>
-        </section>
-      </main>
+        )}
+      </div>
+    </section>
 
-      <section className="blog-telegram">
-        <Reveal className="blog-telegram__inner">
-          <div>
-            <p className="font-heading text-2xl font-extrabold sm:text-3xl">Активности Founder Season — в Telegram</p>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Мини-задачи, быстрые разборы и анонсы первого соревнования выходят в официальном канале ML-Арены.</p>
-          </div>
-          {telegramUrl && <Button asChild size="lg" variant="outline" className="shrink-0"><a href={telegramUrl} target="_blank" rel="noopener noreferrer"><Send size={17} /> Открыть Telegram</a></Button>}
-        </Reveal>
-      </section>
-    </div>
-  );
+    {telegramUrl && <aside className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
+      <p className="text-sm font-bold">Новости ML-Арены в Telegram</p>
+      <Button asChild variant="outline"><a href={telegramUrl} target="_blank" rel="noopener noreferrer"><Send size={16} /> Открыть канал</a></Button>
+    </aside>}
+  </PageFrame>;
 }
