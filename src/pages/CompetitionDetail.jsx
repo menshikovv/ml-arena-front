@@ -37,6 +37,7 @@ import {
 import { toast } from "@/components/ui/use-toast";
 import { api, uploadFile, waitForSubmission } from "@/api/mlArenaApi";
 import Avatar from "@/components/ml/Avatar";
+import CompetitionDiscussion from "@/components/ml/CompetitionDiscussion";
 import SubmissionSourceCode from "@/components/ml/SubmissionSourceCode";
 import ResultCard from "@/components/ml/ResultCard";
 import { CompetitionContent, CompetitionSummary, CompetitionMetricExplanation } from "@/components/ml/CompetitionContent";
@@ -632,30 +633,6 @@ function RulesTab({ competition }) {
   );
 }
 
-function DiscussionTab({ discussions }) {
-  return (
-    <div>
-      <h2 className="font-heading text-2xl font-bold">Обсуждение</h2>
-      <div className="divide-y divide-border">
-        {discussions.map((discussion) => (
-          <article key={discussion.id} className="flex gap-3 py-5">
-            <Avatar name={discussion.author_name} src={discussion.author_avatar} size={36} />
-            <div className="min-w-0 flex-1">
-              <h3 className="text-sm font-semibold">{discussion.title}</h3>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">{discussion.content}</p>
-              <div className="mt-3 flex items-center gap-3 text-xs text-muted-foreground">
-                <span>{discussion.author_name}</span>
-                <span className="inline-flex items-center gap-1"><MessageSquare size={12} /> {discussion.comments_count ?? "—"}</span>
-              </div>
-            </div>
-          </article>
-        ))}
-        {!discussions.length && <p className="py-12 text-center text-sm text-muted-foreground">Обсуждений пока нет.</p>}
-      </div>
-    </div>
-  );
-}
-
 function ParticipationPanel({ competition, participation, status, joined, onJoin, onLeave, onSubmit, leaving }) {
   const bestScore = participation?.best_public_score;
   const rank = participation?.public_rank;
@@ -756,13 +733,6 @@ export default function CompetitionDetail() {
     refetchOnWindowFocus: "always",
     retry: false,
   });
-  const { data: discussionsResponse } = useQuery({
-    queryKey: ["discussions", id],
-    queryFn: () => api.competitions.discussion(id),
-    enabled: Boolean(id),
-  });
-  const discussions = Array.isArray(discussionsResponse) ? discussionsResponse : discussionsResponse?.items || [];
-
   useEffect(() => {
     setJoined(Boolean(participation));
   }, [participation]);
@@ -936,7 +906,7 @@ export default function CompetitionDetail() {
           {activeTab === "leaderboard" && <LeaderboardTab competition={competition} />}
           {activeTab === "rules" && <RulesTab competition={competition} />}
           {activeTab === "discussion" && (
-            <DiscussionTab discussions={discussions} />
+            <CompetitionDiscussion key={`${competition.id}:${user?.id ?? ""}`} competitionId={competition.id} viewerId={user?.id} />
           )}
         </main>
 

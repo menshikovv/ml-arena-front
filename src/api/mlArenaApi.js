@@ -87,7 +87,11 @@ export const api = {
     submissions: (id, params) => apiRequest(`/api/v1/competitions/${id}/submissions/me${queryString(params)}`),
     submit: (id, uploadId, datasetVersionId) => apiData(`/api/v1/competitions/${id}/submissions`, { method: "POST", body: json({ upload_id: uploadId, dataset_version_id: datasetVersionId }) }),
     bySlug: (slug) => apiData(`/api/v1/competitions/by-slug/${encodeURIComponent(slug)}`),
-    discussion: (id) => apiData(`/api/v1/competitions/${id}/discussion`),
+    discussion: (id, params) => apiData(`/api/v1/competitions/${id}/discussion${queryString(params)}`),
+    createDiscussionThread: (id, body) => apiData(`/api/v1/competitions/${id}/discussion`, { method: "POST", body: json(body) }),
+    discussionReplies: (id, threadId, params) => apiData(`/api/v1/competitions/${id}/discussion/${threadId}/replies${queryString(params)}`),
+    createDiscussionReply: (id, threadId, body) => apiData(`/api/v1/competitions/${id}/discussion/${threadId}/replies`, { method: "POST", body: json(body) }),
+    deleteDiscussionPost: (id, postId) => apiData(`/api/v1/competitions/${id}/discussion/${postId}`, { method: "DELETE" }),
     resultCard: (id) => apiData(`/api/v1/competitions/${id}/result-card`),
   },
   submissions: {
