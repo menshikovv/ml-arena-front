@@ -617,7 +617,7 @@ function OverviewView({ duels, challenges, opponents, isLoading, createDuel, isC
           <div className="duel-overview__hero">
             <img className="duel-overview__hero-art" src="/duels-swords-hero.webp" alt="" aria-hidden="true" fetchPriority="high" />
             <img className="duel-overview__hero-dark-art" src="/duels-swords-dark.webp" alt="" aria-hidden="true" loading="lazy" />
-            <div className="duel-overview__hero-copy">
+            <div className="duel-overview__hero-copy ym-show-content">
               <h1>Дуэли по машинному обучению</h1>
               <p>Выберите направление, получите одинаковую задачу с соперником и за 60 минут покажите лучший результат.</p>
               <p className="duel-overview__hero-mobile-summary">Одна задача на двоих и 60 минут на лучший результат.</p>

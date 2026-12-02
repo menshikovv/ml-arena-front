@@ -192,7 +192,7 @@ export default function Pricing() {
     <div className="pricing-page">
       <section className="pricing-hero">
         <Reveal viewportReveal className="pricing-hero-inner">
-          <div className="pricing-hero__copy relative max-w-3xl">
+          <div className="pricing-hero__copy ym-show-content relative max-w-3xl">
             <h1 className="font-heading text-4xl font-extrabold leading-[1.08] sm:text-5xl lg:text-6xl">
               <span>Разбирайте</span>{" "}
               <span>результаты глубже.</span>{" "}

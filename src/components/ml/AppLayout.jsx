@@ -7,6 +7,7 @@ import Avatar from "@/components/ml/Avatar";
 import ThemeToggle from "@/components/ml/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/AuthContext";
+import { openCookieSettings } from "@/lib/cookie-consent";
 
 const NAV_ITEMS = [
   { to: "/competitions", label: "Соревнования", icon: Trophy, feature: "competitions" },
@@ -112,6 +113,7 @@ function HeaderAccount({ user, isAuthenticated, onLogout }) {
       <p className="truncate border-b border-border px-3 py-2 text-sm font-semibold">{user?.full_name || user?.nickname || user?.email}</p>
       <Link to="/profile" onClick={close} className="block px-3 py-2 text-sm hover:bg-secondary">Мой ML-паспорт</Link>
       <Link to="/profile/edit" onClick={close} className="block px-3 py-2 text-sm hover:bg-secondary">Редактировать профиль</Link>
+      <button type="button" onClick={() => { close(); openCookieSettings(); }} className="block w-full px-3 py-2 text-left text-sm hover:bg-secondary">Настройки cookie</button>
       <button type="button" onClick={() => { close(); onLogout(); }} className="flex w-full items-center gap-2 border-t border-border px-3 py-2 text-left text-sm hover:bg-secondary"><LogOut size={15} /> Выйти</button>
     </div>
   </details>;

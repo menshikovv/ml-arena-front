@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import ThemeToggle from "@/components/ml/ThemeToggle";
 import { Button } from "@/components/ui/button";
+import { openCookieSettings } from "@/lib/cookie-consent";
 
 export default function AuthLayout({ icon: Icon, title, subtitle, footer, children, wide = false, compact = false }) {
   return (
@@ -27,6 +28,9 @@ export default function AuthLayout({ icon: Icon, title, subtitle, footer, childr
 
         <div className={`rounded-lg border border-border bg-card shadow-sm ${compact ? "p-5 md:p-6" : "p-6 md:p-8"}`}>{children}</div>
         {footer && <div className="mt-6 text-center text-sm text-muted-foreground">{footer}</div>}
+        <div className="mt-4 text-center">
+          <button type="button" className="text-xs text-muted-foreground hover:underline" onClick={openCookieSettings}>Настройки cookie</button>
+        </div>
       </div>
     </div>
   );

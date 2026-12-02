@@ -79,22 +79,8 @@ export default function Blog() {
     canonical.rel = "canonical";
     canonical.href = `${window.location.origin}/blog`;
     document.head.appendChild(canonical);
-    let robots = document.querySelector('meta[name="robots"]');
-    const createdRobots = !robots;
-    const previousRobots = robots?.getAttribute("content");
-    if (!robots) {
-      robots = document.createElement("meta");
-      robots.name = "robots";
-      document.head.appendChild(robots);
-    }
-    robots.setAttribute("content", query ? "noindex,follow" : "index,follow");
-    return () => {
-      canonical.remove();
-      if (createdRobots) robots.remove();
-      else if (previousRobots) robots.setAttribute("content", previousRobots);
-      else robots.removeAttribute("content");
-    };
-  }, [query]);
+    return () => canonical.remove();
+  }, []);
 
   const changeFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
@@ -109,7 +95,7 @@ export default function Blog() {
     <Reveal>
       <header className="blog-hero">
         <div className="blog-hero__art" aria-hidden="true" />
-        <div className="blog-hero__copy">
+        <div className="blog-hero__copy ym-show-content">
           <h1 className="font-heading font-extrabold">Блог ML-Арены</h1>
           <p>Новости платформы, разборы соревнований и практические материалы по машинному обучению.</p>
         </div>

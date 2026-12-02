@@ -182,7 +182,7 @@ export default function Competitions() {
         <header className="competitions-hero">
           <img className="competitions-hero__art" src="/competitions-hero.webp" alt="" aria-hidden="true" fetchPriority="high" />
           <img className="competitions-hero__dark-art" src="/competitions-hero-dark.webp" alt="" aria-hidden="true" loading="lazy" />
-          <div className="competitions-hero__copy">
+          <div className="competitions-hero__copy ym-show-content">
             <h1>Соревнования</h1>
             <p>Практические ML-задачи от ML-Арены, партнёров и сообщества. Выбирайте направление, отправляйте решение и сохраняйте результат в ML-паспорте.</p>
             <p className="competitions-hero__mobile-summary">Решайте ML-задачи и сохраняйте результат в ML-паспорте.</p>

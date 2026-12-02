@@ -1,0 +1,12 @@
+User-agent: *
+Disallow: /
+Allow: /$
+Allow: /robots.txt$
+Allow: /sitemap.xml$
+Allow: /assets/
+Allow: /fonts/
+Allow: /logo.svg$
+Allow: /landing-robot.png$
+Allow: /hero_robo_video.webm$
+
+Sitemap: https://mlarena.ru/sitemap.xml

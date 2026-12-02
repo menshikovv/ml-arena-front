@@ -7,10 +7,12 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 import ScrollToTop from "@/components/ScrollToTop";
 import { Toaster } from "@/components/ui/toaster";
 import UserNotRegisteredError from "@/components/UserNotRegisteredError";
+import YandexMetrika from "@/components/YandexMetrika";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import { api } from "@/api/mlArenaApi";
 import PageNotFound from "@/lib/PageNotFound";
 import { queryClientInstance } from "@/lib/query-client";
+import { SITE_ORIGIN } from "@/lib/yandex-metrika";
 const Blog = lazy(() => import("@/pages/Blog"));
 const BlogPost = lazy(() => import("@/pages/BlogPost"));
 const CompanyDashboard = lazy(() => import("@/pages/CompanyDashboard"));
@@ -73,6 +75,16 @@ function PageMetadata() {
     document.querySelector('meta[property="og:description"]')?.setAttribute("content", meta.description);
     document.querySelector('meta[name="twitter:title"]')?.setAttribute("content", meta.title);
     document.querySelector('meta[name="twitter:description"]')?.setAttribute("content", meta.description);
+    const tag = document.createElement(pathname === "/" ? "link" : "meta");
+    if (pathname === "/") {
+      tag.rel = "canonical";
+      tag.href = SITE_ORIGIN + "/";
+    } else {
+      tag.name = "robots";
+      tag.content = "noindex,nofollow";
+    }
+    document.head.appendChild(tag);
+    return () => tag.remove();
   }, [pathname]);
 
   return null;
@@ -165,7 +177,7 @@ export default function App() {
   return (
     <AuthProvider>
       <QueryClientProvider client={queryClientInstance}>
-        <Router><PageMetadata /><ScrollToTop /><AppRoutes /><CookieConsent /></Router>
+        <Router><PageMetadata /><ScrollToTop /><AppRoutes /><CookieConsent /><YandexMetrika /></Router>
         <Toaster />
       </QueryClientProvider>
     </AuthProvider>
