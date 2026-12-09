@@ -12,8 +12,9 @@ const getHashId = (hash) => {
 };
 
 export default function ScrollToTop() {
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, key, state } = useLocation();
   const navigationType = useNavigationType();
+  const competitionTabNavigation = state?.scrollToCompetitionTabs ? key : null;
 
   useEffect(() => {
     if (navigationType === "POP" && !hash) return;
@@ -23,8 +24,10 @@ export default function ScrollToTop() {
     const scrollElementIntoView = (element) => {
       if (!element) return;
       if (appScroller && appScroller.contains(element)) {
-        const top = element.getBoundingClientRect().top - appScroller.getBoundingClientRect().top + appScroller.scrollTop;
-        appScroller.scrollTo({ top, left: 0, behavior: "smooth" });
+        const tabs = element.closest(".competition-detail-page")?.querySelector(".competition-detail-tabs");
+        const margin = Math.max(parseFloat(window.getComputedStyle(element).scrollMarginTop) || 0, tabs ? tabs.offsetHeight + 14 : 0);
+        const top = element.getBoundingClientRect().top - appScroller.getBoundingClientRect().top + appScroller.scrollTop - margin;
+        appScroller.scrollTo({ top, left: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
         return;
       }
       element.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -38,9 +41,15 @@ export default function ScrollToTop() {
       return () => window.clearTimeout(timer);
     }
 
+    const tabsAnchor = competitionTabNavigation ? document.getElementById("competition-tabs-start") : null;
+    if (tabsAnchor) {
+      tabsAnchor.scrollIntoView({ block: "start", behavior: "instant" });
+      return;
+    }
+
     appScroller?.scrollTo({ top: 0, left: 0, behavior: "instant" });
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  }, [pathname, hash, navigationType]);
+  }, [pathname, hash, navigationType, competitionTabNavigation]);
 
   return null;
 }

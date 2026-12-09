@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { ChevronDown, Loader2, MessageSquare, RefreshCw, Send, Trash2 } from "lucide-react";
 import { api } from "@/api/mlArenaApi";
 import Avatar from "@/components/ml/Avatar";
+import CompetitionSectionHeader from "@/components/ml/CompetitionSectionHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -151,10 +152,9 @@ export default function CompetitionDiscussion({ competitionId, viewerId }) {
   const first = query.data?.pages[0];
   const items = discussionItems(query);
   return <section className="min-w-0 space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-heading text-2xl font-bold">Обсуждение</h2>
+    <CompetitionSectionHeader title="Обсуждение">
       {first?.can_post && !query.isError && <Button variant="outline" aria-expanded={compose} onClick={() => setCompose(!compose)}><MessageSquare /> {compose ? "Закрыть форму" : "Новая тема"}</Button>}
-    </div>
+    </CompetitionSectionHeader>
     {compose && first?.can_post && ![401, 403, 404].includes(query.error?.status) && <div className="rounded-md border border-border bg-card p-4">
       <Composer competitionId={competitionId} onPublish={() => setCompose(false)} />
     </div>}

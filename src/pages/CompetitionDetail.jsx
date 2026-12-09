@@ -38,6 +38,7 @@ import { toast } from "@/components/ui/use-toast";
 import { api, uploadFile, waitForSubmission } from "@/api/mlArenaApi";
 import Avatar from "@/components/ml/Avatar";
 import CompetitionDiscussion from "@/components/ml/CompetitionDiscussion";
+import CompetitionSectionHeader from "@/components/ml/CompetitionSectionHeader";
 import SubmissionSourceCode from "@/components/ml/SubmissionSourceCode";
 import ResultCard from "@/components/ml/ResultCard";
 import { CompetitionContent, CompetitionSummary, CompetitionMetricExplanation } from "@/components/ml/CompetitionContent";
@@ -106,21 +107,19 @@ function formatPrize(competition) {
 
 function CompetitionTabs({ competitionId, activeTab }) {
   return (
-    <nav className="flex gap-1 overflow-x-auto border-b border-border scrollbar-thin" aria-label="Разделы соревнования">
+    <nav className="competition-tab-list" aria-label="Разделы соревнования">
       {TABS.map((tab) => {
         const Icon = tab.icon;
         return (
           <Link
             key={tab.id}
             to={`/competitions/${competitionId}/${tab.id}`}
-            className={cn(
-              "relative flex h-12 shrink-0 items-center gap-2 px-3 text-sm font-medium text-muted-foreground transition-colors hover:text-primary",
-              activeTab === tab.id && "text-primary",
-            )}
+            state={{ scrollToCompetitionTabs: true }}
+            aria-current={activeTab === tab.id ? "page" : undefined}
+            className="competition-tab-link"
           >
-            <Icon size={15} />
-            {tab.label}
-            {activeTab === tab.id && <motion.span layoutId="competition-tab" className="absolute inset-x-2 bottom-0 h-0.5 bg-primary" />}
+            <Icon size={16} aria-hidden="true" />
+            <span>{tab.label}</span>
           </Link>
         );
       })}
@@ -150,6 +149,7 @@ function OverviewTab({ competition, participationPanel, metrics }) {
     <div className="competition-overview">
       <div className="competition-overview-top">
         <div className="competition-overview-primary">
+          <CompetitionSectionHeader title="Обзор соревнования" />
           <section className="competition-detail-panel competition-key-info">
             <h2>Ключевая информация</h2>
             <dl className="competition-key-grid">
@@ -246,8 +246,11 @@ function DataTab({ competition, locked }) {
 
   return (
     <div>
+      <CompetitionSectionHeader title="Файлы соревнования">
+        {data?.version && <span className="text-xs text-muted-foreground">Версия {data.version}</span>}
+      </CompetitionSectionHeader>
       {locked && (
-        <div className="mb-5 flex gap-3 border border-primary/25 bg-primary/5 p-4">
+        <div className="mt-5 flex gap-3 border border-primary/25 bg-primary/5 p-4">
           <Lock className="mt-0.5 shrink-0 text-primary" size={18} />
           <div>
             <p className="text-sm font-semibold">Данные пока закрыты</p>
@@ -255,15 +258,10 @@ function DataTab({ competition, locked }) {
           </div>
         </div>
       )}
-      <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
-        <div>
-          <h2 className="font-heading text-2xl font-bold">Файлы соревнования</h2>
-        </div>
-        {data?.version && <div className="text-xs text-muted-foreground">Версия {data.version}</div>}
-      </div>
       {isLoading && <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><Loader2 className="animate-spin" size={17} /> Загружаем список файлов</div>}
       {error && <p className="my-5 border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">{error.message}</p>}
-      <div className="grid gap-3 py-5 md:grid-cols-2">
+      {!locked && !isLoading && !error && !files.length && <p className="py-8 text-center text-sm text-muted-foreground">Файлы ещё не опубликованы.</p>}
+      {!!files.length && <div className="grid gap-3 pt-5 md:grid-cols-2">
         {files.map((file) => {
           const Icon = file.kind === "statement_attachment" ? FileCheck2 : file.kind === "baseline" ? FileCode2 : Database;
           const filename = file.file?.original_filename || file.kind;
@@ -297,8 +295,8 @@ function DataTab({ competition, locked }) {
             </div>
           );
         })}
-      </div>
-      <div className="border-y border-border p-5">
+      </div>}
+      <div className="mt-5 border-y border-border p-5">
         <div className="flex gap-3">
           <Info className="mt-0.5 shrink-0 text-primary" size={18} />
           <div>
@@ -390,9 +388,10 @@ function SubmitTab({ competition, participation, submissions, onSubmitted, locke
 
   if (!joined) {
     return (
-      <><div className="border-y border-border py-14 text-center">
+      <><CompetitionSectionHeader title="Отправка решений" />
+      <div className="border-b border-border px-3 py-12 text-center">
         <Lock className="mx-auto text-primary" size={28} />
-        <h2 className="mt-4 font-heading text-2xl font-bold">{locked ? "Отправка пока недоступна" : "Сначала присоединитесь к соревнованию"}</h2>
+        <h3 className="mt-4 font-heading text-lg font-bold">{locked ? "Отправка пока недоступна" : "Сначала присоединитесь к соревнованию"}</h3>
         <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-muted-foreground">
           {getCompetitionStatus(competition) === "closed" ? "Дедлайн истёк. Приём новых решений завершён, ожидается публикация итогов." : locked ? "Соревнование ещё не началось, приём решений завершён или доступно только по приглашению." : "После вступления откроются данные, отправка решений и история ваших попыток."}
         </p>
@@ -403,12 +402,9 @@ function SubmitTab({ competition, participation, submissions, onSubmitted, locke
 
   return (
     <div>
-      <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
-        <div>
-          <h2 className="font-heading text-2xl font-bold">{locked ? "Отправка решений" : "Загрузить решение"}</h2>
-        </div>
-        <div className="text-sm font-semibold">{attemptsUsed ?? "—"} из {dailyLimit ?? "—"} попыток сегодня</div>
-      </div>
+      <CompetitionSectionHeader title="Отправка решений">
+        <span className="text-sm font-semibold">{attemptsUsed ?? "—"} из {dailyLimit ?? "—"} попыток сегодня</span>
+      </CompetitionSectionHeader>
 
       <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-secondary">
         <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${dailyLimit > 0 && attemptsUsed != null ? Math.min(100, (attemptsUsed / dailyLimit) * 100) : 0}%` }} />
@@ -541,11 +537,8 @@ export function LeaderboardTab({ competition }) {
 
   return (
     <div>
-      <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 md:flex-row md:items-end">
-        <div>
-          <h2 className="font-heading text-2xl font-bold">Рейтинг участников</h2>
-        </div>
-        <div className="flex border border-border p-1">
+      <CompetitionSectionHeader title="Рейтинг участников">
+        <div role="group" aria-label="Вид рейтинга" className="inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-border p-1">
           <button type="button" aria-pressed={mode === "public"} onClick={() => setMode("public")} className={cn("h-8 px-4 text-xs font-semibold", mode === "public" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>Промежуточный</button>
           <button
             type="button"
@@ -558,7 +551,7 @@ export function LeaderboardTab({ competition }) {
             Итоговый
           </button>
         </div>
-      </div>
+      </CompetitionSectionHeader>
 
       {lockedPrivate && (
         <div className="mt-5 flex gap-3 border border-primary/20 bg-primary/5 p-4">
@@ -572,11 +565,11 @@ export function LeaderboardTab({ competition }) {
 
       <div className="relative mt-5">
         <Users className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Найти участника" className="pl-10" />
+        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Найти участника" aria-label="Найти участника" className="pl-10" />
       </div>
 
       {currentUser && (
-        <div className="mt-4 grid grid-cols-[48px_1fr_auto] items-center gap-3 border border-primary/35 bg-primary/5 p-3">
+        <div className="mt-4 grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 border border-primary/35 bg-primary/5 p-3">
           <span className="font-heading text-lg font-bold">#{currentUser.rank}</span>
           <div className="flex items-center gap-3">
             <Avatar name="Ты" src={currentUser.user_avatar} size={32} />
@@ -586,37 +579,42 @@ export function LeaderboardTab({ competition }) {
         </div>
       )}
 
-      <div className="mt-4 overflow-x-auto border-y border-border">
-        <div className="min-w-[700px]">
-          <div className="grid grid-cols-[60px_minmax(220px,1fr)_120px_90px_120px] border-b border-border px-3 py-3 text-xs text-muted-foreground">
-            <span>Место</span><span>Участник</span><span>{mode === "private" ? "Закрытая оценка" : "Открытая оценка"}</span><span>Решения</span><span>Лучшее решение</span>
-          </div>
-          {normalized.map((submission) => {
-            return (
-              <Link
-                key={submission.id}
-                to={submission.is_current_user ? "/profile" : `/profile/${submission.user_id}`}
-                className={cn(
-                  "grid min-h-16 grid-cols-[60px_minmax(220px,1fr)_120px_90px_120px] items-center border-b border-border px-3 text-sm transition-colors hover:bg-secondary/40",
-                  submission.is_current_user && "bg-primary/5",
-                )}
-              >
-                <span className="font-heading font-bold">#{submission.rank}</span>
-                <div className="flex items-center gap-3">
-                  <Avatar name={submission.user_name} src={submission.user_avatar} size={32} />
-                  <span className="font-semibold">{submission.user_name}</span>
-                </div>
-                <span className="font-heading font-bold text-primary">{safeScore(submission.score, competition.metric)}</span>
-                <span className="text-muted-foreground">{submission.attempts ?? "—"}</span>
-                <span className="text-xs text-muted-foreground">{submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString("ru-RU") : "—"}</span>
-              </Link>
-            );
-          })}
-          {leaderboardQuery.isLoading && <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><Loader2 className="animate-spin" size={16} /> Загружаем рейтинг</div>}
-          {leaderboardQuery.error && <div className="py-12 text-center text-sm text-destructive">{leaderboardQuery.error.message}</div>}
-          {invalidResponse && <div className="py-12 text-center text-sm text-muted-foreground">Сервер пока не предоставил итоговые закрытые оценки. Повторная проверка выполняется автоматически.</div>}
-          {!leaderboardQuery.isLoading && !leaderboardQuery.error && !invalidResponse && !normalized.length && <div className="py-12 text-center text-sm text-muted-foreground">Участники не найдены.</div>}
+      <div className="competition-leaderboard-table mt-4 border-y border-border">
+        <div className="competition-leaderboard-row border-b border-border py-3 text-xs text-muted-foreground">
+          <span>Место</span><span>Участник</span><span className="competition-leaderboard-score">{mode === "private" ? "Закрытая оценка" : "Открытая оценка"}</span>
+          <span className="competition-leaderboard-detail">Решения</span><span className="competition-leaderboard-detail">Лучшее решение</span>
         </div>
+        {normalized.map((submission) => {
+          const date = submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString("ru-RU") : null;
+          return (
+            <Link
+              key={submission.id}
+              to={submission.is_current_user ? "/profile" : `/profile/${submission.user_id}`}
+              className={cn(
+                "competition-leaderboard-row min-h-16 border-b border-border py-2 text-sm transition-colors hover:bg-secondary/40",
+                submission.is_current_user && "bg-primary/5",
+              )}
+            >
+              <span className="font-heading font-bold">#{submission.rank}</span>
+              <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+                <Avatar name={submission.user_name} src={submission.user_avatar} size={32} />
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <p className="font-semibold">{submission.user_name}</p>
+                  <p className="competition-leaderboard-summary mt-1 text-xs text-muted-foreground">
+                    {[submission.attempts != null ? `${submission.attempts} ${pluralize(submission.attempts, "решение", "решения", "решений")}` : null, date].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+              </div>
+              <span className="competition-leaderboard-score font-heading font-bold text-primary">{safeScore(submission.score, competition.metric)}</span>
+              <span className="competition-leaderboard-detail text-muted-foreground">{submission.attempts ?? "—"}</span>
+              <span className="competition-leaderboard-detail text-xs text-muted-foreground">{date || "—"}</span>
+            </Link>
+          );
+        })}
+        {leaderboardQuery.isLoading && <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground"><Loader2 className="animate-spin" size={16} /> Загружаем рейтинг</div>}
+        {leaderboardQuery.error && <div className="py-12 text-center text-sm text-destructive">{leaderboardQuery.error.message}</div>}
+        {invalidResponse && <div className="py-12 text-center text-sm text-muted-foreground">Сервер пока не предоставил итоговые закрытые оценки. Повторная проверка выполняется автоматически.</div>}
+        {!leaderboardQuery.isLoading && !leaderboardQuery.error && !invalidResponse && !normalized.length && <div className="py-12 text-center text-sm text-muted-foreground">Участники не найдены.</div>}
       </div>
     </div>
   );
@@ -625,10 +623,10 @@ export function LeaderboardTab({ competition }) {
 function RulesTab({ competition }) {
   return (
     <div>
-      <h2 className="font-heading text-2xl font-bold">Правила соревнования</h2>
+      <CompetitionSectionHeader title="Правила соревнования" />
       {competition.rules
-        ? <CompetitionContent className="mt-5 border-t border-border pt-6">{competition.rules}</CompetitionContent>
-        : <p className="mt-5 border-y border-dashed border-border py-10 text-center text-sm text-muted-foreground">Правила ещё не опубликованы.</p>}
+        ? <CompetitionContent className="mt-5">{competition.rules}</CompetitionContent>
+        : <p className="border-b border-dashed border-border py-10 text-center text-sm text-muted-foreground">Правила ещё не опубликованы.</p>}
     </div>
   );
 }
@@ -825,8 +823,9 @@ export default function CompetitionDetail() {
   const access = competition.access || competition.access_type;
   const restricted = competition.is_private || access === "invite_only" || access === "application";
   const locked = status !== "active" || (restricted && !joined);
+  const openTab = (tab) => navigate(`/competitions/${id}/${tab}`, { state: { scrollToCompetitionTabs: true } });
   const statusLabel = { active: "Активно", upcoming: "Скоро", finalizing: "Финализация", closed: "Приём завершён", finished: "Завершено", paused: "На паузе" }[status] || competition.status;
-  const participationPanel = <ParticipationPanel competition={competition} participation={participation} status={status} joined={joined} onJoin={join} onLeave={leave} leaving={leaving} onSubmit={() => navigate(`/competitions/${id}/submit`)} />;
+  const participationPanel = <ParticipationPanel competition={competition} participation={participation} status={status} joined={joined} onJoin={join} onLeave={leave} leaving={leaving} onSubmit={() => openTab("submit")} />;
 
   return (
     <div className="competition-detail-page">
@@ -887,10 +886,11 @@ export default function CompetitionDetail() {
         </div>
       </header>
 
+      <div id="competition-tabs-start" className="competition-tabs-start" />
       <div className="competition-detail-tabs"><CompetitionTabs competitionId={id} activeTab={activeTab} /></div>
 
-      {activeTab === "overview" ? <OverviewTab competition={competition} participationPanel={participationPanel} metrics={metricsQuery.data} /> : <div className="mt-6 grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <main className="min-w-0">
+      {activeTab === "overview" ? <OverviewTab competition={competition} participationPanel={participationPanel} metrics={metricsQuery.data} /> : <div className="competition-tab-layout">
+        <div className="min-w-0">
           {activeTab === "data" && <DataTab competition={competition} locked={status === "upcoming"} />}
           {activeTab === "submit" && (
             <SubmitTab
@@ -908,7 +908,7 @@ export default function CompetitionDetail() {
           {activeTab === "discussion" && (
             <CompetitionDiscussion key={`${competition.id}:${user?.id ?? ""}`} competitionId={competition.id} viewerId={user?.id} />
           )}
-        </main>
+        </div>
 
         {participationPanel}
       </div>}
@@ -920,11 +920,11 @@ export default function CompetitionDetail() {
             {access === "application" ? "Подать заявку" : restricted ? "Доступ по приглашению" : "Присоединиться"}
           </Button>
         ) : status === "active" ? (
-          <Button className="w-full" onClick={() => navigate(`/competitions/${id}/submit`)}><Upload size={15} /> Загрузить CSV</Button>
+          <Button className="w-full" onClick={() => openTab("submit")}><Upload size={15} /> Загрузить CSV</Button>
         ) : status === "upcoming" ? (
           <Button className="w-full" disabled><Clock3 size={15} /> Ещё не началось</Button>
         ) : (
-          <Button className="w-full" onClick={() => navigate(`/competitions/${id}/leaderboard`)}><Trophy size={15} /> {status === "finished" ? "Смотреть результаты" : "Открыть рейтинг"}</Button>
+          <Button className="w-full" onClick={() => openTab("leaderboard")}><Trophy size={15} /> {status === "finished" ? "Смотреть результаты" : "Открыть рейтинг"}</Button>
         )}
       </div>
     </div>
