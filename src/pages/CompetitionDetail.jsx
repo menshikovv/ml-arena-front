@@ -35,8 +35,9 @@ import {
   Users,
 } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
-import { api, uploadFile, waitForSubmission } from "@/api/mlArenaApi";
+import { api } from "@/api/mlArenaApi";
 import Avatar from "@/components/ml/Avatar";
+import { CompetitionCsvDialog, CompetitionCsvForm, useCompetitionCsvUpload } from "@/components/ml/CompetitionCsvUpload";
 import CompetitionDiscussion from "@/components/ml/CompetitionDiscussion";
 import CompetitionSectionHeader from "@/components/ml/CompetitionSectionHeader";
 import SubmissionSourceCode from "@/components/ml/SubmissionSourceCode";
@@ -313,77 +314,9 @@ function DataTab({ competition, locked }) {
   );
 }
 
-function SubmitTab({ competition, participation, submissions, onSubmitted, locked, joined, onJoin }) {
-  const queryClient = useQueryClient();
-  const inputRef = useRef(null);
-  const [file, setFile] = useState(null);
-  const [status, setStatus] = useState("idle");
-  const [progress, setProgress] = useState(0);
-  const [error, setError] = useState("");
-  const mySubmissions = submissions;
+function SubmitTab({ competition, participation, submissions: mySubmissions, upload, locked, joined, onJoin }) {
   const dailyLimit = competition.daily_submission_limit;
   const attemptsUsed = participation?.attempts_used_today;
-  const attemptsLeft = participation?.attempts_left_today;
-
-  const selectFile = (selected) => {
-    if (!selected) return;
-    if (!selected.name.toLowerCase().endsWith(".csv")) {
-      setFile(null);
-      setStatus("invalid");
-      setError("Нужен CSV-файл. Скачайте sample_submission и проверьте расширение.");
-      return;
-    }
-    if (selected.size > 10 * 1024 * 1024) {
-      setFile(null);
-      setStatus("invalid");
-      setError("Файл больше допустимых 10 МБ.");
-      return;
-    }
-    setFile(selected);
-    setStatus("idle");
-    setError("");
-  };
-
-  const submit = async () => {
-    if (!file || locked || attemptsLeft === 0) return;
-    if (getCompetitionStatus(competition) !== "active") {
-      setError("Приём решений завершён. Новые CSV больше не принимаются.");
-      return;
-    }
-    try {
-      setStatus("uploading");
-      setProgress(24);
-      const upload = await uploadFile(file, "competition_submission", { competition_id: competition.id });
-      if (getCompetitionStatus(competition) !== "active") throw new Error("Дедлайн истёк во время загрузки. Приём решений завершён.");
-      setProgress(100);
-      setStatus("validating");
-      setStatus("scoring");
-      const created = await api.competitions.submit(competition.id, upload.id, competition.current_dataset_version_id);
-      const submission = created.id ? await waitForSubmission(created.id) : created;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["submissions", competition.id] }),
-        queryClient.invalidateQueries({ queryKey: ["competition-participation", competition.id] }),
-      ]);
-      const score = getSubmissionScore(submission);
-      if (score == null) throw new Error(submission.error_message || submission.failure_reason || "Решение не получило оценку. Проверьте статус и причину ошибки в истории решений.");
-      setStatus("scored");
-      setFile(null);
-      await onSubmitted(score);
-    } catch (submitError) {
-      setStatus("failed");
-      setError(submitError.message || "Не удалось проверить решение. Подробности доступны в истории решений.");
-    }
-  };
-
-  const statusMeta = {
-    uploading: ["Загружаем файл", `${progress}%`],
-    validating: ["Проверяем CSV", "Колонки, id, пропуски и типы значений"],
-    queued: ["Решение принято", "Ожидает проверки"],
-    scoring: ["Проверяем результат", "Обычно это занимает меньше минуты"],
-    scored: ["Результат готов", "Таблица обновлена"],
-    invalid: ["Файл не принят", error],
-    failed: ["Ошибка проверки", error],
-  };
   const sourceCodePanel = <SubmissionSourceCode competition={competition} participation={participation} submissions={mySubmissions} />;
 
   if (!joined) {
@@ -411,58 +344,7 @@ function SubmitTab({ competition, participation, submissions, onSubmitted, locke
       </div>
       <p className="mt-2 text-xs text-muted-foreground">Лимит одинаков для всех участников рейтингового соревнования.</p>
 
-      {locked || attemptsLeft === 0 ? (
-        <div className="mt-6 flex min-h-40 items-center justify-center border border-dashed border-border text-center">
-          <div>
-            <Lock className="mx-auto text-muted-foreground" size={22} />
-            <p className="mt-3 text-sm font-semibold">{locked ? "Приём решений закрыт" : "Лимит на сегодня исчерпан"}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{locked ? "Соревнование не принимает новые решения." : "Новые попытки появятся завтра."}</p>
-          </div>
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => {
-            event.preventDefault();
-            selectFile(event.dataTransfer.files[0]);
-          }}
-          className="mt-6 flex min-h-44 w-full items-center justify-center border border-dashed border-border bg-secondary/20 p-6 text-center transition-colors hover:border-primary/60 hover:bg-primary/5"
-        >
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".csv,text/csv"
-            className="hidden"
-            onChange={(event) => selectFile(event.target.files[0])}
-          />
-          <div>
-            <Upload className="mx-auto text-primary" size={28} />
-            <p className="mt-4 text-sm font-semibold">{file ? file.name : "Перетащите CSV или выберите файл"}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{file ? `${(file.size / 1024).toFixed(1)} КБ · готов к отправке` : competition.prediction_column ? `CSV · колонка ${competition.prediction_column} · до 10 МБ` : "CSV по шаблону · до 10 МБ"}</p>
-          </div>
-        </button>
-      )}
-
-      {file && status === "idle" && !locked && attemptsLeft !== 0 && <Button className="mt-3 w-full" onClick={submit}><Send size={15} /> Загрузить решение</Button>}
-
-      {statusMeta[status] && (
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 border border-border p-4">
-          <div className="flex items-center gap-3">
-            {["uploading", "validating", "queued", "scoring"].includes(status)
-              ? <Loader2 className="animate-spin text-primary" size={18} />
-              : status === "scored"
-                ? <CheckCircle2 className="text-accent" size={18} />
-                : <AlertCircle className="text-destructive" size={18} />}
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">{statusMeta[status][0]}</p>
-              <p className="truncate text-xs text-muted-foreground">{statusMeta[status][1]}</p>
-            </div>
-          </div>
-          {status === "uploading" && <div className="mt-3 h-1 rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} /></div>}
-        </motion.div>
-      )}
+      <div className="mt-6"><CompetitionCsvForm upload={upload} predictionColumn={competition.prediction_column} /></div>
 
       {sourceCodePanel}
       <section className="mt-8">
@@ -631,7 +513,7 @@ function RulesTab({ competition }) {
   );
 }
 
-function ParticipationPanel({ competition, participation, status, joined, onJoin, onLeave, onSubmit, leaving }) {
+function ParticipationPanel({ competition, participation, status, joined, onJoin, onLeave, onUpload, uploadDisabled, leaving }) {
   const bestScore = participation?.best_public_score;
   const rank = participation?.public_rank;
   const attemptsLeft = participation?.attempts_left_today;
@@ -665,7 +547,7 @@ function ParticipationPanel({ competition, participation, status, joined, onJoin
           {joinLabel}
         </Button>
       ) : status === "active" ? (
-        <div className="mt-5 space-y-2"><Button className="w-full" onClick={onSubmit}><Upload size={15} /> Загрузить CSV</Button><Button className="competition-leave-button w-full" variant="ghost" onClick={onLeave} disabled={leaving}>{leaving ? <Loader2 size={15} className="animate-spin" /> : null}Выйти из соревнования</Button></div>
+        <div className="mt-5 space-y-2"><Button type="button" className="w-full" aria-haspopup="dialog" disabled={uploadDisabled} onClick={onUpload}><Upload size={15} /> Загрузить CSV</Button><Button className="competition-leave-button w-full" variant="ghost" onClick={onLeave} disabled={leaving}>{leaving ? <Loader2 size={15} className="animate-spin" /> : null}Выйти из соревнования</Button></div>
       ) : status === "upcoming" ? (
         <Button className="mt-5 w-full" disabled><Clock3 size={15} /> Ещё не началось</Button>
       ) : (
@@ -678,6 +560,10 @@ function ParticipationPanel({ competition, participation, status, joined, onJoin
 
 export default function CompetitionDetail() {
   const { id, section } = useParams();
+  return <CompetitionDetailPage key={id} id={id} section={section} />;
+}
+
+function CompetitionDetailPage({ id, section }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isAuthenticated, user } = useAuth();
@@ -685,6 +571,8 @@ export default function CompetitionDetail() {
   const [joining, setJoining] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const uploadTrigger = useRef(null);
   const activeTab = TABS.some((tab) => tab.id === section) ? section : "overview";
 
   const { data: competitionData, isLoading, isError } = useQuery({
@@ -734,6 +622,13 @@ export default function CompetitionDetail() {
   useEffect(() => {
     setJoined(Boolean(participation));
   }, [participation]);
+  const status = competition && getCompetitionStatus(competition, now);
+  const upload = useCompetitionCsvUpload({ competition, joined, status, attemptsLeft: participation?.attempts_left_today });
+  const uploadDisabled = Boolean(upload.blocked && !upload.busy);
+  const openUpload = (event) => {
+    uploadTrigger.current = event.currentTarget;
+    setUploadOpen(true);
+  };
 
   const join = async () => {
     if (joining || joined || !competition) return;
@@ -783,11 +678,6 @@ export default function CompetitionDetail() {
     }
   };
 
-  const onSubmitted = async (score) => {
-    await queryClient.invalidateQueries({ queryKey: ["submissions", id] });
-    toast.success(`Результат: ${safeScore(score, competition.metric)}`);
-  };
-
   const exportResult = async () => {
     if (!competition || !resultCardQuery.data || exportingPdf || !["completed", "finished", "archived"].includes(competition.status)) return;
     setExportingPdf(true);
@@ -817,7 +707,6 @@ export default function CompetitionDetail() {
     );
   }
 
-  const status = getCompetitionStatus(competition, now);
   const isCommunity = competition.origin === "community";
   const prize = formatPrize(competition);
   const access = competition.access || competition.access_type;
@@ -825,7 +714,7 @@ export default function CompetitionDetail() {
   const locked = status !== "active" || (restricted && !joined);
   const openTab = (tab) => navigate(`/competitions/${id}/${tab}`, { state: { scrollToCompetitionTabs: true } });
   const statusLabel = { active: "Активно", upcoming: "Скоро", finalizing: "Финализация", closed: "Приём завершён", finished: "Завершено", paused: "На паузе" }[status] || competition.status;
-  const participationPanel = <ParticipationPanel competition={competition} participation={participation} status={status} joined={joined} onJoin={join} onLeave={leave} leaving={leaving} onSubmit={() => openTab("submit")} />;
+  const participationPanel = <ParticipationPanel competition={competition} participation={participation} status={status} joined={joined} onJoin={join} onLeave={leave} leaving={leaving} onUpload={openUpload} uploadDisabled={uploadDisabled} />;
 
   return (
     <div className="competition-detail-page">
@@ -897,7 +786,7 @@ export default function CompetitionDetail() {
               competition={competition}
               participation={participation}
               submissions={submissions}
-              onSubmitted={onSubmitted}
+              upload={upload}
               locked={locked}
               joined={joined}
               onJoin={join}
@@ -920,13 +809,17 @@ export default function CompetitionDetail() {
             {access === "application" ? "Подать заявку" : restricted ? "Доступ по приглашению" : "Присоединиться"}
           </Button>
         ) : status === "active" ? (
-          <Button className="w-full" onClick={() => openTab("submit")}><Upload size={15} /> Загрузить CSV</Button>
+          <Button type="button" className="w-full" aria-haspopup="dialog" disabled={uploadDisabled} onClick={openUpload}><Upload size={15} /> Загрузить CSV</Button>
         ) : status === "upcoming" ? (
           <Button className="w-full" disabled><Clock3 size={15} /> Ещё не началось</Button>
         ) : (
           <Button className="w-full" onClick={() => openTab("leaderboard")}><Trophy size={15} /> {status === "finished" ? "Смотреть результаты" : "Открыть рейтинг"}</Button>
         )}
       </div>
+      <CompetitionCsvDialog open={uploadOpen} onOpenChange={setUploadOpen} triggerRef={uploadTrigger} competition={competition} upload={upload} onHistory={() => {
+        setUploadOpen(false);
+        openTab("submit");
+      }} />
     </div>
   );
 }
