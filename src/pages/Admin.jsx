@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import CustomMetricDialog from "@/components/ml/CustomMetricDialog";
+import DiscussionReportContext from "@/components/ml/DiscussionReportContext";
 import ProfileAchievementModeration from "@/components/ml/ProfileAchievementModeration";
 import AdminInquiries from "@/components/ml/AdminInquiries";
 import CompetitionPublicationReadiness, { PublicationBlockers } from "@/components/ml/CompetitionPublicationReadiness";
@@ -31,7 +32,7 @@ const STATUS_LABELS = {
   deleted: "Удалён", suspended: "Приостановлена", archived: "В архиве", draft: "Черновик",
   moderation: "На модерации", scheduled: "Запланировано", paused: "На паузе", finalizing: "Финализация",
   completed: "Завершено", finished: "Завершено", closed: "Приём завершён", published: "Опубликовано", review: "На проверке", new: "Новая",
-  escalated: "Передана выше", resolved: "Решена", rejected: "Отклонена", failed: "Ошибка",
+  in_review: "На рассмотрении", escalated: "Передана выше", resolved: "Решена", rejected: "Отклонена", failed: "Ошибка",
   disqualified: "Дисквалифицирована", scored: "Оценена", queued: "В очереди", validating: "Проверяется",
   uploaded: "Загружена", scoring: "Расчёт оценки", invalid: "Некорректный файл", cancelled: "Отменена", evaluated: "Оценена", error: "Ошибка",
   pending_tests: "Тестируется", tests_failed: "Тесты не пройдены", pending_review: "Ожидает решения",
@@ -678,12 +679,76 @@ function CustomMetricModeration({ permissions, requestAction }) {
   return <section className="mb-8"><SectionHeading title="Custom-метрики" description="Кандидатные версии организаций: sandbox-тесты, исходный код и решение модератора." count={listTotal(query.data)} /><TableShell loading={query.isLoading} error={query.error} empty={!rows.length}><div className="divide-y divide-border">{rows.map((entry) => <article key={entry.version?.id || entry.id} className="grid gap-4 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center"><div><div className="flex flex-wrap items-center gap-2"><Status value={entry.version?.moderation_status} /><span className="border border-border px-2 py-1 text-[10px] font-semibold">{entry.version?.input_contract}</span><span className="text-xs text-muted-foreground">v{entry.version?.version}</span></div><h3 className="mt-3 font-semibold">{entry.metric?.name || entry.metric?.code}</h3><p className="mt-1 font-mono text-xs text-muted-foreground">{entry.metric?.code} · {entry.metric?.owner_organization_id || "организация"}</p></div><ActionMenu><ActionButton onClick={() => setSelected(entry)}><History size={13} /> Проверки</ActionButton><ActionButton onClick={async () => { setSelected(entry); const source = await api.admin.metricVersionSource(entry.version.id); const url = source.url || source.download_url || source.signed_url; if (url) window.open(url, "_blank", "noopener,noreferrer"); }}><FileText size={13} /> Исходник</ActionButton>{can(permissions, "metrics.review") && <ActionButton onClick={() => requestAction({ title: "Повторить sandbox-тест", description: entry.metric?.name || entry.metric?.code, confirm: "Запустить тест", reason: false, run: () => api.admin.testMetricVersion(entry.version.id), invalidate: ["admin", "metric-reviews"] })}><RefreshCw size={13} /> Тест</ActionButton>}{entry.version?.moderation_status === "pending_review" && can(permissions, "metrics.review") && <><ActionButton tone="primary" onClick={() => action(entry, "approve", "Одобрить метрику", "metrics.review")}><CheckCircle2 size={13} /> Одобрить</ActionButton><ActionButton onClick={() => action(entry, "request-changes", "Запросить изменения", "metrics.review")}><CircleAlert size={13} /> На доработку</ActionButton><ActionButton tone="danger" onClick={() => action(entry, "reject", "Отклонить метрику", "metrics.review", true)}><X size={13} /> Отклонить</ActionButton></>}</ActionMenu></article>)}</div></TableShell>{selected && <Dialog.Root open onOpenChange={(open) => !open && setSelected(null)}><Dialog.Portal><Dialog.Overlay className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-sm" /><Dialog.Content className="fixed left-1/2 top-1/2 z-[101] max-h-[86vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-border bg-card p-6 shadow-2xl"><div className="flex items-start justify-between gap-4"><div><Dialog.Title className="font-heading text-xl font-bold">История проверок</Dialog.Title><Dialog.Description className="mt-1 text-sm text-muted-foreground">{selected.metric?.name} · версия {version?.version}</Dialog.Description></div><button type="button" onClick={() => setSelected(null)} className="flex h-9 w-9 items-center justify-center border border-border"><X size={16} /></button></div><div className="mt-5 flex gap-2"><Button variant="outline" size="sm" onClick={openSource}><FileText size={14} /> Открыть исходник</Button></div><div className="mt-5 divide-y divide-border border border-border">{runs.isLoading ? <LoadingRows /> : listRows(runs.data).length ? listRows(runs.data).map((run) => <div key={run.id} className="p-4"><div className="flex items-center justify-between gap-3"><Status value={run.status} /><span className="text-xs text-muted-foreground">{formatDate(run.created_at)}</span></div>{run.error_message && <p className="mt-2 text-sm text-destructive">{run.error_message}</p>}{run.details && <pre className="mt-3 max-h-48 overflow-auto bg-secondary/50 p-3 text-xs">{JSON.stringify(run.details, null, 2)}</pre>}</div>) : <p className="p-5 text-sm text-muted-foreground">Запуски проверки пока не появились.</p>}</div></Dialog.Content></Dialog.Portal></Dialog.Root>}</section>;
 }
 
+const DISCUSSION_REPORT_TYPE = "competition_discussion_post";
+const REPORT_PAGE_SIZE = 50;
+
 function ModerationSection({ permissions, requestAction }) {
   const [status, setStatus] = useState("new");
-  const query = useQuery({ queryKey: ["admin", "moderation", status], queryFn: () => api.admin.moderationReports({ status, limit: 50, offset: 0 }), enabled: can(permissions, "moderation.read"), placeholderData: keepPreviousData });
+  const [type, setType] = useState("all");
+  const [offset, setOffset] = useState(0);
+  const query = useQuery({
+    queryKey: ["admin", "moderation", "queue", status, type, offset],
+    queryFn: () => api.admin.moderationReports({ status, object_type: type, limit: REPORT_PAGE_SIZE, offset }),
+    enabled: can(permissions, "moderation.read"),
+  });
   const rows = listRows(query.data);
-  const decide = (report, action, title, danger = false) => requestAction({ title, description: `Жалоба на ${report.object_type || "объект"}. Решение нельзя незаметно изменить: оно попадёт в аудит.`, confirm: title, danger, run: (reason) => api.admin.decideModerationReport(report.id, { action, reason }), invalidate: ["admin", "moderation"] });
-  return <><ProfileAchievementModeration permissions={permissions} /><CustomMetricModeration permissions={permissions} requestAction={requestAction} /><SectionHeading title="Очередь жалоб" description="Жалобы пользователей и полный набор решений с неизменяемым следом в журнале." count={listTotal(query.data)} /><div className="mb-4 flex justify-end"><FilterSelect value={status} onChange={setStatus} label="Все статусы" options={[["new", "Новые"], ["escalated", "Переданные выше"], ["resolved", "Решённые"], ["rejected", "Отклонённые"]]} /></div><TableShell loading={query.isLoading} error={query.error} empty={!rows.length}><div className="divide-y divide-border">{rows.map((report) => <article key={report.id} className="grid gap-5 p-5 lg:grid-cols-[1fr_auto] lg:items-center"><div><div className="flex flex-wrap items-center gap-2"><Status value={report.status} /><span className="text-xs font-semibold uppercase text-muted-foreground">{report.object_type}</span><span className="text-xs text-muted-foreground">важность {report.severity ?? "—"}</span></div><h3 className="mt-3 font-semibold">{report.reason}</h3>{report.text && <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{report.text}</p>}<p className="mt-3 font-mono text-xs text-muted-foreground">{report.object_id} · {formatDate(report.created_at)}</p></div>{can(permissions, "moderation.resolve") && ["new", "escalated"].includes(report.status) && <ActionMenu><ActionButton onClick={() => decide(report, "dismiss", "Отклонить жалобу")}><X size={13} /> Отклонить</ActionButton><ActionButton onClick={() => decide(report, "escalate", "Передать выше")}><ArrowUpRight size={13} /> Передать</ActionButton><ActionButton onClick={() => decide(report, "warn_user", "Предупредить пользователя")}><CircleAlert size={13} /> Предупредить</ActionButton><ActionButton onClick={() => decide(report, "restore_content", "Восстановить содержимое")}><RefreshCw size={13} /> Восстановить</ActionButton><ActionButton tone="danger" onClick={() => decide(report, "hide_content", "Скрыть содержимое", true)}><ShieldAlert size={13} /> Скрыть</ActionButton><ActionButton tone="danger" onClick={() => decide(report, "block_user", "Заблокировать пользователя", true)}><Ban size={13} /> Заблокировать</ActionButton></ActionMenu>}</article>)}</div></TableShell></>;
+  const total = listTotal(query.data);
+  const decide = (report, action, title, description = "Решение попадёт в журнал аудита.", danger = false, details = {}) => requestAction({
+    title, description, confirm: title, danger,
+    run: (reason) => api.admin.decideModerationReport(report.id, { action, reason, ...details }),
+    invalidate: ["admin", "moderation"],
+  });
+
+  return <>
+    {can(permissions, "moderation.read") && <section className="mb-8">
+      <SectionHeading title="Очередь жалоб" count={total} />
+      <div className="mb-4 flex flex-wrap justify-end gap-2">
+        <FilterSelect value={type} onChange={(value) => { setType(value); setOffset(0); }} label="Все типы" options={[
+          [DISCUSSION_REPORT_TYPE, "Обсуждения соревнований"], ["blog_comment", "Комментарии блога"], ["user", "Пользователи"], ["submission", "Решения"], ["competition", "Соревнования"],
+        ]} />
+        <FilterSelect value={status} onChange={(value) => { setStatus(value); setOffset(0); }} label="Все статусы" options={[
+          ["new", "Новые"], ["in_review", "На рассмотрении"], ["escalated", "Переданные выше"], ["resolved", "Решённые"], ["rejected", "Отклонённые"],
+        ]} />
+      </div>
+      <TableShell loading={query.isLoading} error={query.error} empty={!rows.length}>
+        <div className="divide-y divide-border">
+          {rows.map((report) => {
+            const discussion = report.object_type === DISCUSSION_REPORT_TYPE;
+            const canResolve = can(permissions, "moderation.resolve") && ["new", "in_review", "escalated"].includes(report.status);
+            return <article key={report.id} className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Status value={report.status} />
+                  <span className="text-xs font-semibold text-muted-foreground">{discussion ? "Обсуждение соревнования" : report.object_type}</span>
+                  {!discussion && <span className="text-xs text-muted-foreground">важность {report.severity ?? "—"}</span>}
+                </div>
+                <h3 className="mt-3 break-words font-semibold">{report.reason}</h3>
+                {report.text && <p className="mt-2 max-w-3xl whitespace-pre-wrap text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">{report.text}</p>}
+                <p className="mt-3 break-words text-xs text-muted-foreground">{discussion ? formatDate(report.created_at) : `${report.object_id} · ${formatDate(report.created_at)}`}</p>
+                {discussion && <DiscussionReportContext report={report} canResolve={canResolve} onDecide={(...args) => decide(report, ...args)} />}
+              </div>
+              {canResolve && <ActionMenu>
+                <ActionButton onClick={() => decide(report, "dismiss", "Отклонить жалобу")}><X size={13} /> Отклонить</ActionButton>
+                {report.status !== "escalated" && <ActionButton onClick={() => decide(report, "escalate", "Передать выше")}><ArrowUpRight size={13} /> Передать</ActionButton>}
+                {!discussion && <>
+                  <ActionButton onClick={() => decide(report, "warn_user", "Предупредить пользователя")}><CircleAlert size={13} /> Предупредить</ActionButton>
+                  <ActionButton onClick={() => decide(report, "restore_content", "Восстановить содержимое")}><RefreshCw size={13} /> Восстановить</ActionButton>
+                  <ActionButton tone="danger" onClick={() => decide(report, "hide_content", "Скрыть содержимое", undefined, true)}><ShieldAlert size={13} /> Скрыть</ActionButton>
+                  <ActionButton tone="danger" onClick={() => decide(report, "block_user", "Заблокировать пользователя", undefined, true)}><Ban size={13} /> Заблокировать</ActionButton>
+                </>}
+              </ActionMenu>}
+            </article>;
+          })}
+        </div>
+      </TableShell>
+      {(offset > 0 || offset + REPORT_PAGE_SIZE < total) && <div className="mt-4 flex justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={!offset || query.isFetching} onClick={() => setOffset(Math.max(0, offset - REPORT_PAGE_SIZE))}>Назад</Button>
+        <Button type="button" variant="outline" size="sm" disabled={offset + REPORT_PAGE_SIZE >= total || query.isFetching} onClick={() => setOffset(offset + REPORT_PAGE_SIZE)}>Далее</Button>
+      </div>}
+    </section>}
+    <ProfileAchievementModeration permissions={permissions} />
+    <CustomMetricModeration permissions={permissions} requestAction={requestAction} />
+  </>;
 }
 
 function blogValidationIssues(form, requireCover = false, coverHasAlt = true) {

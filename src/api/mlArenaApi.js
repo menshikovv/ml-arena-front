@@ -91,7 +91,9 @@ export const api = {
     createDiscussionThread: (id, body) => apiData(`/api/v1/competitions/${id}/discussion`, { method: "POST", body: json(body) }),
     discussionReplies: (id, threadId, params) => apiData(`/api/v1/competitions/${id}/discussion/${threadId}/replies${queryString(params)}`),
     createDiscussionReply: (id, threadId, body) => apiData(`/api/v1/competitions/${id}/discussion/${threadId}/replies`, { method: "POST", body: json(body) }),
-    deleteDiscussionPost: (id, postId) => apiData(`/api/v1/competitions/${id}/discussion/${postId}`, { method: "DELETE" }),
+    deleteDiscussionPost: (id, postId, reason) => apiData(`/api/v1/competitions/${id}/discussion/${postId}`, {
+      method: "DELETE", ...(reason ? { body: json({ reason }) } : {}),
+    }),
     resultCard: (id) => apiData(`/api/v1/competitions/${id}/result-card`),
   },
   submissions: {
@@ -320,6 +322,7 @@ export const api = {
     verifyProfileAchievement: (id) => apiData(`/api/v1/admin/profile-achievements/${id}/verify`, { method: "POST" }),
     rejectProfileAchievement: (id, reason) => apiData(`/api/v1/admin/profile-achievements/${id}/reject`, { method: "POST", body: json({ reason }) }),
     moderationReports: (params) => apiRequest(`/api/v1/admin/moderation/reports${queryString(params)}`),
+    discussionReportContext: (id) => apiData(`/api/v1/admin/moderation/reports/${id}/discussion-context`),
     decideModerationReport: (id, body) => apiData(`/api/v1/admin/moderation/reports/${id}/decision`, { method: "POST", body: json(body) }),
     blogPosts: (params) => apiRequest(`/api/v1/admin/blog/posts${queryString(params)}`),
     blogPost: (id) => apiData(`/api/v1/admin/blog/posts/${id}`),
